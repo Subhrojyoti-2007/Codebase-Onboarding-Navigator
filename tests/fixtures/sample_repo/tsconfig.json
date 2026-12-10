@@ -1,0 +1,10 @@
+{
+  // TypeScript path aliases for Stage 2 resolution test
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["src/*"],
+      "@auth/*": ["src/auth/*"]
+    }
+  }
+}
