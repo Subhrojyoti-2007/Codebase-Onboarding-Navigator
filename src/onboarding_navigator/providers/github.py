@@ -72,6 +72,19 @@ class GitHubClient:
             resp.raise_for_status()
             return resp.json()
 
+    async def get_oauth_user(self, access_token: str) -> dict[str, Any]:
+        """Fetch authenticated GitHub user profile using an OAuth access token."""
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.get(
+                "https://api.github.com/user",
+                headers={
+                    "Authorization": f"Bearer {access_token}",
+                    "Accept": "application/vnd.github+json",
+                },
+            )
+            resp.raise_for_status()
+            return resp.json()
+
     def create_app_jwt(self) -> str:
         if not self.settings.github_app_id or not self.settings.github_app_private_key_path:
             raise ValueError("GITHUB_APP_ID / GITHUB_APP_PRIVATE_KEY_PATH not configured")

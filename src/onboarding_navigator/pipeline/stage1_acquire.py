@@ -169,7 +169,7 @@ def _load_gitignore_specs(root: Path) -> list[tuple[Path, pathspec.PathSpec]]:
             gi_path = Path(dirpath) / ".gitignore"
             try:
                 lines = gi_path.read_text(encoding="utf-8", errors="ignore").splitlines()
-                spec = pathspec.PathSpec.from_lines("gitwildmatch", lines)
+                spec = pathspec.PathSpec.from_lines("gitignore", lines)
                 specs.append((Path(dirpath), spec))
             except OSError:
                 continue
@@ -429,11 +429,23 @@ async def acquire_repository(
             if request.include_churn
             else 1
         )
+        # Use partial clone (--filter=blob:none) when pulling >1 commit for churn so
+        # historical file blobs are not downloaded — only commit headers/trees + HEAD checkout.
         cmd = ["clone", "--depth", str(depth), "--single-branch"]
+        if request.include_churn and depth > 1:
+            cmd.append("--filter=blob:none")
         if request.ref:
             cmd.extend(["--branch", request.ref])
         cmd.extend([clone_url, str(workspace)])
         code, _, stderr = await _run_git(cmd)
+        if code != 0 and "--filter=blob:none" in cmd:
+            # Fallback if server/git does not support partial clone filter
+            shutil.rmtree(workspace, ignore_errors=True)
+            fallback_cmd = ["clone", "--depth", "1", "--single-branch"]
+            if request.ref:
+                fallback_cmd.extend(["--branch", request.ref])
+            fallback_cmd.extend([clone_url, str(workspace)])
+            code, _, stderr = await _run_git(fallback_cmd)
         if code != 0:
             # Never leak credentials in error message
             sanitized_err = stderr.replace(token, "***") if token else stderr

@@ -302,6 +302,7 @@ class IndexingStats(BaseModel):
     vector_backend: str
     lexical_backend: str
     embedding_dim: int
+    embedding_provider: str = "offline"
 
 
 class SearchHit(BaseModel):
@@ -324,3 +325,207 @@ class SearchResponse(BaseModel):
     repo_id: str
     query: str
     hits: list[SearchHit] = Field(default_factory=list)
+
+
+# ---------------------------------------------------------------------------
+# Interactive Architecture Map, Walkthroughs & File Connections
+# ---------------------------------------------------------------------------
+
+
+class MapEntryPoint(BaseModel):
+    entry_id: str
+    kind: str  # http_route | nextjs_page | cli_command | cron_job | main_entrypoint | queue_consumer
+    label: str
+    file_path: str
+    symbol_name: str | None = None
+    line: int = 1
+    domain_id: str = ""
+    module_id: str = ""
+
+
+class MapIntegration(BaseModel):
+    integration_id: str
+    name: str
+    category: str  # payments | database | cache | auth | messaging | http | framework
+    used_by_files: list[str] = Field(default_factory=list)
+
+
+class MapFileNode(BaseModel):
+    file_path: str
+    label: str
+    module_id: str
+    domain_id: str
+    role: str  # controller | service | model | utility | bridge
+    language: str = "text"
+    line_count: int = 0
+    summary: str = ""
+    symbols: list[str] = Field(default_factory=list)
+    entry_points: list[str] = Field(default_factory=list)
+    external_integrations: list[str] = Field(default_factory=list)
+    pagerank: float = 0.0
+    in_degree: int = 0
+    out_degree: int = 0
+    is_hot: bool = False
+
+
+class MapModuleNode(BaseModel):
+    module_id: str
+    dir_path: str
+    label: str
+    domain_id: str
+    summary: str = ""
+    file_count: int = 0
+    files: list[str] = Field(default_factory=list)
+    entry_points: list[MapEntryPoint] = Field(default_factory=list)
+    integrations: list[str] = Field(default_factory=list)
+
+
+class MapDomainNode(BaseModel):
+    domain_id: str
+    name: str
+    description: str = ""
+    file_count: int = 0
+    modules: list[str] = Field(default_factory=list)
+    keystone_files: list[str] = Field(default_factory=list)
+    entry_points_count: int = 0
+    integrations: list[str] = Field(default_factory=list)
+
+
+class MapEdge(BaseModel):
+    source: str
+    target: str
+    kind: str = "DEPENDS_ON"
+    weight: int = 1
+    sample_labels: list[str] = Field(default_factory=list)
+
+
+class ArchitectureMapResponse(BaseModel):
+    repo_id: str
+    domains: list[MapDomainNode] = Field(default_factory=list)
+    domain_edges: list[MapEdge] = Field(default_factory=list)
+    modules: list[MapModuleNode] = Field(default_factory=list)
+    module_edges: list[MapEdge] = Field(default_factory=list)
+    files: list[MapFileNode] = Field(default_factory=list)
+    file_edges: list[MapEdge] = Field(default_factory=list)
+    entry_points: list[MapEntryPoint] = Field(default_factory=list)
+    integrations: list[MapIntegration] = Field(default_factory=list)
+
+
+class ConnectionItem(BaseModel):
+    file_path: str
+    edge_kind: str
+    invoked_symbols: list[str] = Field(default_factory=list)
+    role: str = "utility"
+    weight: int = 1
+
+
+class FileConnectionPanel(BaseModel):
+    repo_id: str
+    file_path: str
+    domain_name: str
+    role: str
+    plain_english_role: str
+    upstream_callers: list[ConnectionItem] = Field(default_factory=list)
+    downstream_internal: list[ConnectionItem] = Field(default_factory=list)
+    downstream_external: list[str] = Field(default_factory=list)
+    blast_radius_upstream: list[str] = Field(default_factory=list)
+    blast_radius_downstream: list[str] = Field(default_factory=list)
+    mermaid_sequence: str = ""
+    github_url: str | None = None
+
+
+class WalkthroughStep(BaseModel):
+    step_index: int
+    file_path: str
+    role: str
+    summary: str
+    edge_from_prev: str | None = None
+
+
+class GuidedWalkthrough(BaseModel):
+    walkthrough_id: str
+    title: str
+    entry_point: MapEntryPoint
+    steps: list[WalkthroughStep] = Field(default_factory=list)
+    mermaid_sequence: str = ""
+
+
+# ---------------------------------------------------------------------------
+# Hybrid GraphRAG Q&A Engine ("Where is X Handled?")
+# ---------------------------------------------------------------------------
+
+
+class QueryDecomposition(BaseModel):
+    raw_query: str
+    intent: str  # locate_logic | trace_flow | explain_architecture
+    keywords: list[str] = Field(default_factory=list)
+    expanded_terms: list[str] = Field(default_factory=list)
+
+
+class Citation(BaseModel):
+    file_path: str
+    start_line: int
+    end_line: int
+    symbol_name: str | None = None
+    verified: bool = True
+    github_url: str | None = None
+
+
+class GraphExpansionNode(BaseModel):
+    file_path: str
+    hop: int
+    relation: str
+    via_file: str
+    role: str = "utility"
+    summary: str = ""
+
+
+class AskRequest(BaseModel):
+    query: str
+    top_k: int = 6
+
+
+class AskResponse(BaseModel):
+    repo_id: str
+    decomposition: QueryDecomposition
+    answer: str
+    citations: list[Citation] = Field(default_factory=list)
+    retrieved_chunks: list[SearchHit] = Field(default_factory=list)
+    graph_expanded_nodes: list[GraphExpansionNode] = Field(default_factory=list)
+    model_used: str = "offline-synthesizer"
+
+
+# ---------------------------------------------------------------------------
+# User Authentication & Sessions
+# ---------------------------------------------------------------------------
+
+
+class AuthUser(BaseModel):
+    user_id: str
+    email: str
+    name: str
+    provider: str = "local"
+    github_login: str | None = None
+    avatar_url: str | None = None
+    created_at: str
+
+
+class AuthRegisterRequest(BaseModel):
+    email: str
+    name: str = ""
+    password: str
+
+
+class AuthLoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+class AuthGitHubTokenRequest(BaseModel):
+    token: str
+
+
+class AuthResponse(BaseModel):
+    token: str
+    user: AuthUser
+    oauth_session: str | None = None

@@ -7,6 +7,7 @@ from typing import Any
 from onboarding_navigator.models import SearchHit, SearchResponse
 from onboarding_navigator.providers.embeddings import EmbeddingClient
 from onboarding_navigator.storage.graph_store import GraphStore
+from onboarding_navigator.storage.job_store import JobStore
 from onboarding_navigator.storage.lexical_store import LexicalStore
 from onboarding_navigator.storage.vector_store import VectorStore
 
@@ -20,11 +21,13 @@ class HybridSearchService:
         vector_store: VectorStore,
         lexical_store: LexicalStore,
         graph_store: GraphStore,
+        job_store: JobStore | None = None,
     ) -> None:
         self.embedder = embedder
         self.vector_store = vector_store
         self.lexical_store = lexical_store
         self.graph_store = graph_store
+        self.job_store = job_store
 
     async def search(
         self,
@@ -34,7 +37,13 @@ class HybridSearchService:
         domain_filter: str | None = None,
         rrf_k: int = 60,
     ) -> SearchResponse:
-        q_vecs = await self.embedder.embed_texts([query])
+        force_provider: str | None = None
+        if self.job_store is not None:
+            stats = self.job_store.load_artifact(repo_id, "index_stats")
+            if isinstance(stats, dict) and stats.get("embedding_provider"):
+                force_provider = str(stats["embedding_provider"])
+
+        q_vecs = await self.embedder.embed_texts([query], force_provider=force_provider)
         q_vec = q_vecs[0] if q_vecs else []
 
         candidate_k = max(top_k * 3, 20)

@@ -231,4 +231,5 @@ async def index_repository(
         vector_backend=vector_store.backend,
         lexical_backend="sqlite_fts5_bm25",
         embedding_dim=dim,
+        embedding_provider=embedder.last_provider_used,
     )

@@ -1,0 +1,36 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 40 33% 98%;
+    --foreground: 0 0% 7%;
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 7%;
+    --primary: 229 100% 65%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 226 39% 16%;
+    --secondary-foreground: 226 100% 95%;
+    --muted: 40 15% 92%;
+    --muted-foreground: 40 3% 45%;
+    --border: 40 14% 88%;
+    --radius: 0.75rem;
+  }
+
+  body {
+    background-color: #fbfaf7;
+    color: #141414;
+    font-family: "Orbit Inter", Inter, system-ui, sans-serif;
+    @apply antialiased;
+  }
+}
+
+@keyframes kiloBorderBeamOrbit {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}

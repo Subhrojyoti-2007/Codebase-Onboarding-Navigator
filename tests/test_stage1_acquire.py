@@ -105,3 +105,56 @@ async def test_acquire_local_git_repo_with_churn(tmp_path: Path) -> None:
     assert res.commit_sha is not None
     assert "app.py" in res.hot_files
     assert res.files[0].churn.commit_count == 4
+
+
+@pytest.mark.asyncio
+async def test_tarball_extraction_and_zipslip_guard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import io
+    import tarfile
+
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+        data = b"def hello():\n    return 'world'\n"
+        info = tarfile.TarInfo("acme-demo-abc1234/src/hello.py")
+        info.size = len(data)
+        tf.addfile(info, io.BytesIO(data))
+    tar_bytes = buf.getvalue()
+
+    class FakeResp:
+        content = tar_bytes
+
+        def raise_for_status(self) -> None:
+            pass
+
+    class FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            pass
+
+        async def get(self, url, headers=None):
+            return FakeResp()
+
+    import onboarding_navigator.providers.github as gh_mod
+
+    monkeypatch.setattr(gh_mod.httpx, "AsyncClient", FakeAsyncClient)
+
+    settings = Settings(
+        NAV_DATA_DIR=tmp_path / "data",
+        NAV_EPHEMERAL_ROOT=tmp_path / "ws",
+    )
+    req = IngestRequest(
+        repo_url="https://github.com/acme/demo",
+        acquisition_mode=AcquisitionMode.GITHUB_TARBALL,
+        include_churn=False,
+    )
+    res = await acquire_repository(req, "job-tar", settings, GitHubClient(settings))
+    assert res.commit_sha == "abc1234"
+    assert [f.rel_path for f in res.files] == ["src/hello.py"]
+

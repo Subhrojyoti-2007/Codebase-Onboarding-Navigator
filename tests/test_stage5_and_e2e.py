@@ -93,6 +93,7 @@ def test_fastapi_endpoints_with_sync_e2e(tmp_path: Path) -> None:
     )
     app = create_app(settings)
     with TestClient(app) as client:
+        assert client.get("/").status_code == 200
         assert client.get("/health").json() == {"status": "ok"}
 
         # Run ingestion directly via orchestrator and query via HTTP endpoints
@@ -121,6 +122,13 @@ def test_fastapi_endpoints_with_sync_e2e(tmp_path: Path) -> None:
         assert domains_resp.status_code == 200
         assert 4 <= len(domains_resp.json()["domains"]) <= 8
 
+        assert client.get("/repos/sample_repo/acquisition").status_code == 200
+        assert client.get("/repos/sample_repo/ast").status_code == 200
+        idx_resp = client.get("/repos/sample_repo/index")
+        assert idx_resp.status_code == 200
+        assert idx_resp.json()["stats"]["total_chunks"] > 0
+        assert len(idx_resp.json()["chunks"]) > 0
+
         search_resp = client.post(
             "/repos/sample_repo/search",
             json={"query": "where is STRIPE_WEBHOOK_SECRET validated?", "top_k": 3},
@@ -128,3 +136,42 @@ def test_fastapi_endpoints_with_sync_e2e(tmp_path: Path) -> None:
         assert search_resp.status_code == 200
         hits = search_resp.json()["hits"]
         assert hits[0]["file_path"] == "src/billing/stripe_webhook.ts"
+
+
+def test_async_worker_queue_via_fastapi_ingest(tmp_path: Path) -> None:
+    import time
+
+    settings = Settings(
+        NAV_DATA_DIR=tmp_path / "data",
+        NAV_EPHEMERAL_ROOT=tmp_path / "ws",
+        NAV_LLM_PROVIDER="offline",
+        NAV_EMBEDDING_PROVIDER="offline",
+        NAV_VECTOR_BACKEND="sqlite_numpy",
+    )
+    app = create_app(settings)
+    with TestClient(app) as client:
+        resp = client.post(
+            "/ingest",
+            json={
+                "repo_url": str(FIXTURE_REPO),
+                "acquisition_mode": "local_path",
+                "include_churn": False,
+            },
+        )
+        assert resp.status_code == 202
+        job_id = resp.json()["job_id"]
+
+        final = None
+        for _ in range(50):
+            r = client.get(f"/jobs/{job_id}")
+            assert r.status_code == 200
+            final = r.json()
+            if final["status"] in {"COMPLETED", "FAILED"}:
+                break
+            time.sleep(0.1)
+
+        assert final is not None
+        assert final["status"] == "COMPLETED"
+        assert final["progress_pct"] == 100
+        assert len(final["timings"]) == 5
+

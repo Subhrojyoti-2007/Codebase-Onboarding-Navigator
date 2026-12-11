@@ -293,9 +293,15 @@ def _infer_domain_label(
         (("ui", "component", "page", "view", "tsx", "jsx", "frontend", "react"), "Frontend UI"),
         (("config", "settings", "env", "util", "helper", "common", "shared", "types"), "Core Utilities & Config"),
     ]
+    best_label: str | None = None
+    best_score = 0
     for kws, label in keyword_labels:
-        if any(kw in joined for kw in kws):
-            return label
+        score = sum(joined.count(kw) for kw in kws)
+        if score > best_score:
+            best_score = score
+            best_label = label
+    if best_label is not None:
+        return best_label
 
     # Fallback to most common directory name
     dir_counts: dict[str, int] = {}

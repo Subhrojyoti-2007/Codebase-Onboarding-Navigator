@@ -409,6 +409,8 @@ def _parse_python(file_path: str, tree_root: Node, source: bytes) -> FileParseRe
             line = node.start_point[0] + 1
             src_sym = enclosing_symbol(line)
             if fn_name:
+                root_client = fn_name.split(".")[0].lower()
+                is_http_client = root_client in _HTTP_CLIENTS
                 references.append(
                     ReferenceRecord(
                         source_file=file_path,
@@ -416,6 +418,7 @@ def _parse_python(file_path: str, tree_root: Node, source: bytes) -> FileParseRe
                         edge_kind="CALLS",
                         target_name=fn_name,
                         line=line,
+                        metadata={"http_client": True} if is_http_client else {},
                     )
                 )
             # Detect DB table reads (SQLAlchemy query/select or raw SQL)
@@ -789,6 +792,8 @@ def _parse_ts_js(
                         )
 
             if fn_name:
+                root_client = fn_name.split(".")[0].lower()
+                is_http_client = root_client in _HTTP_CLIENTS
                 references.append(
                     ReferenceRecord(
                         source_file=file_path,
@@ -796,6 +801,7 @@ def _parse_ts_js(
                         edge_kind="CALLS",
                         target_name=fn_name,
                         line=line,
+                        metadata={"http_client": True} if is_http_client else {},
                     )
                 )
 

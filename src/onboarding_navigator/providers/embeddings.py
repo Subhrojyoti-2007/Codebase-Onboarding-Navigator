@@ -43,11 +43,12 @@ def _offline_embed_single(text: str, dim: int) -> list[float]:
 
 
 class EmbeddingClient:
-    """Async batch embedding client with local deterministic fallback."""
+    """Async batch embedding client with automatic fallback to local deterministic embeddings."""
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self.provider = self._resolve_provider()
+        self.last_provider_used: str = self.provider
 
     def _resolve_provider(self) -> Literal["openai", "gemini", "offline"]:
         pref = self.settings.embedding_provider
@@ -59,19 +60,39 @@ class EmbeddingClient:
             return "gemini"
         return "offline"
 
-    async def embed_texts(self, texts: list[str]) -> list[list[float]]:
+    async def embed_texts(
+        self, texts: list[str], force_provider: str | None = None
+    ) -> list[list[float]]:
         if not texts:
             return []
-        if self.provider == "openai":
-            return await self._embed_openai(texts)
-        if self.provider == "gemini":
-            return await self._embed_gemini(texts)
+        target = force_provider or self.provider
+        candidates: list[str] = []
+        if target != "offline":
+            candidates.append(target)
+            if self.settings.embedding_provider == "auto" and not force_provider:
+                if self.settings.gemini_api_key and "gemini" not in candidates:
+                    candidates.append("gemini")
+
+        for prov in candidates:
+            try:
+                if prov == "openai":
+                    vecs = await self._embed_openai(texts)
+                    self.last_provider_used = "openai"
+                    return vecs
+                if prov == "gemini":
+                    vecs = await self._embed_gemini(texts)
+                    self.last_provider_used = "gemini"
+                    return vecs
+            except Exception:
+                continue
+
+        self.last_provider_used = "offline"
         return [_offline_embed_single(t, self.settings.embedding_dim) for t in texts]
 
     async def _embed_openai(self, texts: list[str]) -> list[list[float]]:
         out: list[list[float]] = []
         batch_size = 64
-        async with httpx.AsyncClient(timeout=45.0) as client:
+        async with httpx.AsyncClient(timeout=20.0) as client:
             for i in range(0, len(texts), batch_size):
                 batch = texts[i : i + batch_size]
                 resp = await client.post(
@@ -90,7 +111,7 @@ class EmbeddingClient:
             "https://generativelanguage.googleapis.com/v1beta/models/"
             f"text-embedding-004:embedContent?key={self.settings.gemini_api_key}"
         )
-        async with httpx.AsyncClient(timeout=45.0) as client:
+        async with httpx.AsyncClient(timeout=20.0) as client:
             for text in texts:
                 resp = await client.post(
                     url,

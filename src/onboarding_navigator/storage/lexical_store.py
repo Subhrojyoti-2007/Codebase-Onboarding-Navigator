@@ -241,3 +241,18 @@ class LexicalStore:
                 }
             )
         return results
+
+    def list_repo_chunks(self, repo_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT chunk_id, file_path, domain_name, symbol_name, symbol_kind,
+                       start_line, end_line, file_summary, code_text
+                FROM lexical_docs
+                WHERE repo_id = ?
+                ORDER BY file_path ASC, start_line ASC
+                LIMIT ?
+                """,
+                (repo_id, limit),
+            ).fetchall()
+        return [dict(r) for r in rows]

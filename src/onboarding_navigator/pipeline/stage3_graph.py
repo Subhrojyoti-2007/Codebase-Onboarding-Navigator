@@ -17,6 +17,36 @@ from onboarding_navigator.models import (
 )
 
 
+def _compute_pagerank(graph: nx.DiGraph, alpha: float = 0.85, max_iter: int = 100, tol: float = 1e-6) -> dict[str, float]:
+    """Compute PageRank without requiring scipy."""
+    try:
+        return nx.pagerank(graph, alpha=alpha, max_iter=max_iter, tol=tol)
+    except ModuleNotFoundError:
+        nodes = list(graph.nodes())
+        n = len(nodes)
+        if n == 0:
+            return {}
+        rank = {node: 1.0 / n for node in nodes}
+        out_deg = {node: graph.out_degree(node) for node in nodes}
+        for _ in range(max_iter):
+            dangling_sum = alpha * sum(rank[node] for node in nodes if out_deg[node] == 0) / n
+            new_rank: dict[str, float] = {}
+            diff = 0.0
+            for node in nodes:
+                in_sum = sum(
+                    rank[pred] / out_deg[pred]
+                    for pred in graph.predecessors(node)
+                    if out_deg[pred] > 0
+                )
+                val = (1.0 - alpha) / n + dangling_sum + alpha * in_sum
+                new_rank[node] = val
+                diff += abs(val - rank[node])
+            rank = new_rank
+            if diff < n * tol:
+                break
+        return rank
+
+
 def build_knowledge_graph(
     acquisition: AcquisitionResult,
     parse_result: ParseResult,
@@ -198,7 +228,7 @@ def build_knowledge_graph(
     n_files = dep_graph.number_of_nodes()
     if n_files > 0 and dep_graph.number_of_edges() > 0:
         # PageRank on `u -> v` (u imports v) naturally propagates rank to imported foundational utilities
-        pagerank_scores = nx.pagerank(dep_graph, alpha=0.85)
+        pagerank_scores = _compute_pagerank(dep_graph, alpha=0.85)
         betweenness_scores = nx.betweenness_centrality(dep_graph, normalized=True)
     else:
         pagerank_scores = {f: 0.0 for f in dep_graph.nodes}
